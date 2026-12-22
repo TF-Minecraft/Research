@@ -13,16 +13,16 @@ station:
   # Shown above the hotbar.
   character_required:
     type: denied
-    text: "Not ready<bar><text>Your character is not ready to research yet"
+    text: "<text>Your character is <denied>not ready</denied> to research yet"
   in_use:
     type: denied
-    text: "In use<bar><text>Someone else is using this station"
+    text: "<text>This station is <denied>in use</denied> by someone else"
   hold_start_item:
     type: denied
-    text: "No paper<bar><text>Hold a research paper in your hand to use this station"
+    text: "<text>Hold <denied>a research paper</denied> in your hand to use this station"
   missing_start_item:
     type: denied
-    text: "No paper<bar><text>You need that research paper in your hand to start"
+    text: "<text>You need <denied>that research paper</denied> in your hand to start"
   # Shown in chat.
   invalid_start_item:
     type: error

@@ -160,7 +160,7 @@ class ResearchSessionTest {
         current = null;
         interact();
         assertNull(station.getOwnerCharacterId());
-        sent.assertSent(player, MessageType.DENIED, "Not ready | Your character is not ready to research yet");
+        sent.assertSent(player, MessageType.DENIED, "Your character is not ready to research yet");
         current = ready;
         interact();
         assertNull(station.getOwnerCharacterId());
