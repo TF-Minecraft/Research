@@ -39,8 +39,12 @@ public final class Texts {
         return messages.get(key, MessageType.INFO, args);
     }
 
+    /** Sends a text. One that is empty or only spaces is not sent. */
     public static void send(CommandSender to, String key, Arg... args) {
-        get(key, args).send(to);
+        Message message = get(key, args);
+        if (!message.plain().isBlank()) {
+            message.send(to);
+        }
     }
 
     /** Sends a reload problem. A blank text in the server's file must not hide it from staff. */

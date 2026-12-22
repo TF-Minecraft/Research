@@ -148,6 +148,16 @@ class TextsTest {
         }
     }
 
+    @Test void aTextOfOnlySpacesIsNotSent() throws IOException {
+        YamlConfiguration spaces = new YamlConfiguration();
+        for (String key : keys(shipped())) spaces.set(key, " ");
+        load(spaces.saveToString());
+        try (SentMessages sent = SentMessages.record()) {
+            for (String key : keys(shipped())) Texts.send(player, key);
+            sent.assertNothingSent();
+        }
+    }
+
     @Test void reloadProblemsReachStaffEvenWhenTheirTextIsBlank() throws IOException {
         CommandSender staff = mock(CommandSender.class);
         load("reload: {failed: ' ', problem: 'Custom {problem}'}");
