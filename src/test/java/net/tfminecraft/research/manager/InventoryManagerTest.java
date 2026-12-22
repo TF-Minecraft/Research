@@ -30,7 +30,6 @@ import org.mockbukkit.mockbukkit.entity.PlayerMock;
 
 import net.tfminecraft.research.Cache;
 import net.tfminecraft.research.GuiCache;
-import net.tfminecraft.research.Messages;
 import net.tfminecraft.research.Research;
 import net.tfminecraft.research.loader.AspectLoader;
 import net.tfminecraft.research.loader.OutputLoader;
@@ -100,18 +99,7 @@ class InventoryManagerTest {
         GuiCache.lockedAspect = "vanilla.IRON_NUGGET";
         GuiCache.mentalPointsIcon = "vanilla.LIGHT";
         GuiCache.wavePulseDefault = "vanilla.LIGHT_BLUE_STAINED_GLASS_PANE";
-        GuiCache.inventoryTitleLabel = "Research Station"; GuiCache.scrapConfirmTitleLabel = "Confirm Scrap";
-        GuiCache.scrapConfirmYesLabel = "Scrap it"; GuiCache.scrapConfirmNoLabel = "Keep it";
-        GuiCache.scrapButtonLabel = "Scrap"; GuiCache.confirmExperimentLabel = "Confirm";
-        GuiCache.experimentCompletedLabel = "Completed";
-        GuiCache.undiscoveredAspectName = "Undiscovered"; GuiCache.undiscoveredAspectLore = List.of("Keep testing");
-        GuiCache.colors = Map.of("aspect_confirmed", "#00ff00", "aspect_hidden", "#888888");
         scoped(mockStatic(MmoAttributes.class));
-        MockedStatic<Messages> messages = scoped(mockStatic(Messages.class));
-        messages.when(() -> Messages.formatBody(anyString(), anyMap())).thenAnswer(i -> {
-            Map<String, String> values = i.getArgument(1);
-            return i.<String>getArgument(0) + " " + new TreeMap<>(values);
-        });
         items = scoped(mockStatic(ItemRef.class, CALLS_REAL_METHODS));
         items.when(() -> ItemRef.build(nullable(String.class))).thenAnswer(i -> {
             String ref = i.getArgument(0);
@@ -170,17 +158,6 @@ class InventoryManagerTest {
         }
     }
 
-    @Test void titlesUseConfiguredLabelsAndFallbackWhenUnset() {
-        assertEquals("Research Station", ChatColor.stripColor(InventoryManager.mainInventoryTitle()));
-        assertEquals("Confirm Scrap", ChatColor.stripColor(InventoryManager.scrapConfirmTitle()));
-        GuiCache.inventoryTitleLabel = "Research Lab"; GuiCache.scrapConfirmTitleLabel = "Really scrap?";
-        assertEquals("Research Lab", ChatColor.stripColor(InventoryManager.mainInventoryTitle()));
-        assertEquals("Really scrap?", ChatColor.stripColor(InventoryManager.scrapConfirmTitle()));
-        GuiCache.inventoryTitleLabel = null; GuiCache.scrapConfirmTitleLabel = null;
-        assertEquals("Research Station", ChatColor.stripColor(InventoryManager.mainInventoryTitle()));
-        assertEquals("Confirm Scrap", ChatColor.stripColor(InventoryManager.scrapConfirmTitle()));
-    }
-
     @Test void mainMenuBindsStationAndRendersEveryDiscoveryState() {
         project.setAspectState("fire", AspectState.CONFIRMED); project.addAspectPoints("fire", 6, 10);
         project.setAspectState("water", AspectState.REJECTED); project.addAspectPoints("water", 5, 10);
@@ -190,6 +167,8 @@ class InventoryManagerTest {
         Inventory inv = openMain();
         assertEquals(54, inv.getSize());
         StationMenuHolder holder = assertInstanceOf(StationMenuHolder.class, inv.getHolder());
+        assertFalse(holder.isScrapConfirm());
+        assertEquals("Research Station", ChatColor.stripColor(player.getOpenInventory().getTitle()));
         assertSame(inv, holder.getInventory()); assertEquals(station.getLocation(), holder.getStationLocation());
         assertEquals(Material.CHEST, inv.getItem(GridLayout.SLOT_PRODUCT).getType());
         assertEquals("FIRE", name(inv.getItem(GridLayout.getAspectLockSlot(0))));
@@ -203,11 +182,12 @@ class InventoryManagerTest {
         assertProgress(inv, 3, 1, Material.YELLOW_STAINED_GLASS_PANE);
         assertProgress(inv, 4, 0, Material.YELLOW_STAINED_GLASS_PANE);
         assertProgress(inv, 5, 0, Material.ORANGE_STAINED_GLASS_PANE);
-        assertTrue(inv.getItem(GridLayout.getAspectProgressSlots(0).getFirst()).getItemMeta().getLore().getFirst().contains("current=6"));
+        assertEquals("Points: 6 / 10", ChatColor.stripColor(
+                inv.getItem(GridLayout.getAspectProgressSlots(0).getFirst()).getItemMeta().getLore().getFirst()));
         assertFalse(inv.getItem(GridLayout.getAspectProgressSlots(3).getFirst()).getItemMeta().hasLore());
-        assertTrue(name(inv.getItem(GridLayout.SLOT_MENTAL_POINTS)).contains("amount=17"));
+        assertTrue(name(inv.getItem(GridLayout.SLOT_MENTAL_POINTS)).equals("Mental Points: 17"));
         assertEquals("Scrap", name(inv.getItem(GridLayout.SLOT_SCRAP)));
-        assertEquals("Confirm", name(inv.getItem(GridLayout.SLOT_CONFIRM_EXPERIMENT)));
+        assertEquals("Confirm Experiment", name(inv.getItem(GridLayout.SLOT_CONFIRM_EXPERIMENT)));
         assertNull(inv.getItem(GridLayout.SLOT_EXPERIMENT));
         assertTrue(inv.getItem(1).getItemMeta().isHideTooltip());
     }
@@ -287,14 +267,14 @@ class InventoryManagerTest {
         ItemStack primary = inv.getItem(GridLayout.SLOT_PRIMARY_PREVIEW), secondary = inv.getItem(GridLayout.SLOT_SECONDARY_PREVIEW);
         assertEquals(4, primary.getAmount()); assertEquals(2, secondary.getAmount());
         assertEquals("FIRE", name(primary)); assertEquals("WATER", name(secondary));
-        assertTrue(primary.getItemMeta().getLore().stream().anyMatch(s -> s.contains("status_confirmed")));
-        assertTrue(secondary.getItemMeta().getLore().stream().anyMatch(s -> s.contains("status_rejected")));
-        assertTrue(primary.getItemMeta().getLore().stream().anyMatch(s -> s.contains("points=4")));
+        assertTrue(primary.getItemMeta().getLore().stream().anyMatch(s -> ChatColor.stripColor(s).equals("Status: Confirmed")));
+        assertTrue(secondary.getItemMeta().getLore().stream().anyMatch(s -> ChatColor.stripColor(s).equals("Status: Rejected")));
+        assertTrue(primary.getItemMeta().getLore().stream().anyMatch(s -> ChatColor.stripColor(s).equals("+4 points")));
         project.setAspectState("fire", AspectState.TESTING); Cache.experimentPrimaryPoints = 100;
         missingItems.add("vanilla.BLAZE_POWDER"); manager.updateExperimentPreview(inv, experiment, project);
         primary = inv.getItem(GridLayout.SLOT_PRIMARY_PREVIEW);
         assertEquals(Material.PAPER, primary.getType()); assertEquals(64, primary.getAmount());
-        assertTrue(primary.getItemMeta().getLore().stream().anyMatch(s -> s.contains("status_testing")));
+        assertTrue(primary.getItemMeta().getLore().stream().anyMatch(s -> ChatColor.stripColor(s).equals("Status: Testing")));
     }
 
     @Test void absentUnknownOrEmptyExperimentsClearBothPreviewSlots() {
@@ -321,10 +301,11 @@ class InventoryManagerTest {
         if (missing) missingItems.addAll(List.of(GuiCache.confirmButton, GuiCache.cancelButton));
         manager.openScrapConfirm(player, station);
         Inventory inv = player.getOpenInventory().getTopInventory();
-        assertEquals(9, inv.getSize()); assertEquals(InventoryManager.scrapConfirmTitle(), player.getOpenInventory().getTitle());
+        assertEquals(9, inv.getSize()); assertEquals("Confirm Scrap", ChatColor.stripColor(player.getOpenInventory().getTitle()));
+        assertTrue(((StationMenuHolder) inv.getHolder()).isScrapConfirm());
         assertEquals(station.getLocation(), ((StationMenuHolder) inv.getHolder()).getStationLocation());
-        assertEquals("Scrap it", name(inv.getItem(InventoryManager.CONFIRM_SCRAP_YES)));
-        assertEquals("Keep it", name(inv.getItem(InventoryManager.CONFIRM_SCRAP_NO)));
+        assertEquals("Confirm Scrap", name(inv.getItem(InventoryManager.CONFIRM_SCRAP_YES)));
+        assertEquals("Cancel", name(inv.getItem(InventoryManager.CONFIRM_SCRAP_NO)));
         assertEquals(missing ? Material.PAPER : Material.LIME_CONCRETE, inv.getItem(InventoryManager.CONFIRM_SCRAP_YES).getType());
         assertEquals(missing ? Material.PAPER : Material.BARRIER, inv.getItem(InventoryManager.CONFIRM_SCRAP_NO).getType());
     }
@@ -395,21 +376,14 @@ class InventoryManagerTest {
         assertEquals(Material.CHEST, inv.getItem(GridLayout.SLOT_PRODUCT).getType());
     }
 
-    @Test void waveStopsWhenViewerLeavesOrChangesInventoryOrTitle() {
+    @Test void waveStopsWhenViewerLeavesOrChangesInventory() {
         Inventory inv = openMain(); Player offline = mock(Player.class);
         manager.playConfirmRefreshWave(offline, station, inv, null);
         server.getScheduler().performOneTick(); server.getScheduler().performTicks(12);
         manager.playConfirmRefreshWave(player, station, inv, null);
         player.openInventory(server.createInventory(null, 9, "Other menu"));
         server.getScheduler().performOneTick(); server.getScheduler().performTicks(12);
-        Player renamedView = mock(Player.class); InventoryView view = mock(InventoryView.class);
-        when(renamedView.isOnline()).thenReturn(true); when(renamedView.getOpenInventory()).thenReturn(view);
-        when(renamedView.getUniqueId()).thenReturn(player.getUniqueId());
-        when(view.getTopInventory()).thenReturn(inv); when(view.getTitle()).thenReturn("Other title");
-        manager.playConfirmRefreshWave(renamedView, station, inv, null);
-        server.getScheduler().performOneTick(); server.getScheduler().performTicks(12);
         assertEquals(Material.BLACK_STAINED_GLASS_PANE, inv.getItem(1).getType());
         verify(offline, times(1)).isOnline();
-        verify(renamedView, times(1)).isOnline();
     }
 }

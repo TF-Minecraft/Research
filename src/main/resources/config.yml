@@ -77,4 +77,4 @@ experiment:
 #     aspect_point_bonus_percent: 0.1
 external_modifiers: {}
 
-# GUI icons and colours: see gui.yml
+# GUI icons: see gui.yml. Texts and colours: see messages.yml

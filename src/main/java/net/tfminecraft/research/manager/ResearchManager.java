@@ -27,8 +27,8 @@ import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 
 import net.tfminecraft.research.Cache;
-import net.tfminecraft.research.Messages;
 import net.tfminecraft.research.Research;
+import net.tfminecraft.research.Texts;
 import net.tfminecraft.research.database.StationStore;
 import net.tfminecraft.research.event.ResearchCompleteEvent;
 import net.tfminecraft.research.loader.AspectLoader;
@@ -47,6 +47,7 @@ import net.tfminecraft.research.util.GridLayout;
 import net.tfminecraft.research.util.DiscoveryScaling;
 import net.tfminecraft.research.util.ExternalModifiers;
 import net.tfminecraft.research.util.InputMatcher;
+import net.tfminecraft.research.util.ItemNames;
 import net.tfminecraft.research.util.ItemRef;
 import net.tfminecraft.research.util.OutputPicker;
 import net.tfminecraft.research.util.PlayerInventoryUtil;
@@ -59,6 +60,7 @@ import net.tfminecraft.research.util.StationCompleteEffects;
 import net.tfminecraft.research.util.StationStartEffects;
 import net.tfminecraft.tlibs.character.CharacterRef;
 import net.tfminecraft.tlibs.character.CharacterSessionEndEvent;
+import net.tfminecraft.tlibs.feedback.Arg;
 
 public final class ResearchManager implements Listener {
 
@@ -66,10 +68,6 @@ public final class ResearchManager implements Listener {
 
     private final PlayerManager playerManager;
     private final InventoryManager inventoryManager;
-
-    /** Fallback for station.output_unavailable until an older messages.yml gets the key. */
-    static final String OUTPUT_UNAVAILABLE =
-            "#c45749This research is not working right now. Please tell a staff member.";
 
     private final List<ResearchStation> stations = new ArrayList<>();
     /**
@@ -98,7 +96,7 @@ public final class ResearchManager implements Listener {
     public void unloadAll() {
         for (Player player : Bukkit.getOnlinePlayers()) {
             InventoryView view = player.getOpenInventory();
-            if (view.getTopInventory().getHolder() instanceof StationMenuHolder) {
+            if (StationMenuHolder.of(view) != null) {
                 refundExperiment(player, view);
                 player.closeInventory();
             }
@@ -184,14 +182,13 @@ public final class ResearchManager implements Listener {
         event.setCancelled(true);
 
         if (playerManager.getActiveCharacterId(player) == null) {
-            player.sendMessage(Messages.has("station.character_required")
-                    ? Messages.get("station.character_required") : "Your character is not ready to research yet.");
+            Texts.send(player, "station.character_required");
             return;
         }
 
         if (station != null) {
             if (!isOwnedBy(station, player)) {
-                player.sendMessage(Messages.get("station.in_use"));
+                Texts.send(player, "station.in_use");
                 return;
             }
             openMainGui(player, station);
@@ -205,16 +202,16 @@ public final class ResearchManager implements Listener {
         InputDef input = InputMatcher.findByStartItem(held);
         if (input == null) {
             if (held == null || held.getType().isAir()) {
-                player.sendMessage(Messages.get("station.hold_start_item"));
+                Texts.send(player, "station.hold_start_item");
             } else {
-                player.sendMessage(Messages.get("station.invalid_start_item"));
+                Texts.send(player, "station.invalid_start_item");
             }
             return;
         }
 
         ResearchStation newStation = startProject(player, stationLoc, hand, input);
         if (newStation != null) {
-            player.sendMessage(Messages.get("station.started"));
+            Texts.send(player, "station.started");
             openMainGui(player, newStation);
         }
     }
@@ -232,7 +229,7 @@ public final class ResearchManager implements Listener {
         if (station == null) {
             return;
         }
-        scrapStation(station, Messages.get("station.broken"));
+        scrapStation(station, "station.broken");
     }
 
     @EventHandler
@@ -240,9 +237,7 @@ public final class ResearchManager implements Listener {
         if (!(event.getWhoClicked() instanceof Player)) {
             return;
         }
-        String title = event.getView().getTitle();
-        if (title.equals(InventoryManager.mainInventoryTitle())
-                || title.equals(InventoryManager.scrapConfirmTitle())) {
+        if (StationMenuHolder.of(event.getView()) != null) {
             event.setCancelled(true);
         }
     }
@@ -252,20 +247,19 @@ public final class ResearchManager implements Listener {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
         }
-        String title = event.getView().getTitle();
-        if (!title.equals(InventoryManager.mainInventoryTitle())
-                && !title.equals(InventoryManager.scrapConfirmTitle())) {
+        StationMenuHolder menu = StationMenuHolder.of(event.getView());
+        if (menu == null) {
             return;
         }
 
         event.setCancelled(true);
 
-        ResearchStation station = resolveStationForMenu(player, event.getView());
+        ResearchStation station = resolveStationForMenu(player, menu);
         if (station == null) {
             return;
         }
 
-        if (title.equals(InventoryManager.scrapConfirmTitle())) {
+        if (menu.isScrapConfirm()) {
             // Raw and local slots differ for the player's inventory below the menu.
             if (event.getRawSlot() != event.getSlot() || event.getCurrentItem() == null) {
                 return;
@@ -311,10 +305,8 @@ public final class ResearchManager implements Listener {
     }
 
     private void refundExperiment(Player player, InventoryView view) {
-        if (!view.getTitle().equals(InventoryManager.mainInventoryTitle())) {
-            return;
-        }
-        if (!(view.getTopInventory().getHolder() instanceof StationMenuHolder)) {
+        StationMenuHolder menu = StationMenuHolder.of(view);
+        if (menu == null || menu.isScrapConfirm()) {
             return;
         }
 
@@ -328,8 +320,8 @@ public final class ResearchManager implements Listener {
     @EventHandler(priority = EventPriority.LOWEST)
     public void onCharacterSessionEnd(CharacterSessionEndEvent event) {
         Player player = event.getPlayer();
-        if (player.getOpenInventory().getTopInventory().getHolder() instanceof StationMenuHolder holder
-                && event.getSession().equals(holder.getSession())) {
+        StationMenuHolder holder = StationMenuHolder.of(player.getOpenInventory());
+        if (holder != null && event.getSession().equals(holder.getSession())) {
             player.closeInventory();
         }
     }
@@ -358,14 +350,14 @@ public final class ResearchManager implements Listener {
 
         ExperimentMatch match = AspectItemRegistry.findByItemStack(stack);
         if (match == null) {
-            player.sendMessage(Messages.get("experiment.unknown_item"));
+            Texts.send(player, "experiment.unknown_item");
             return;
         }
 
         ActiveProject active = station.getProject();
         Inventory top = event.getView().getTopInventory();
         if (active.hasTestedItem(match.getItemRef())) {
-            player.sendMessage(Messages.get("experiment.item_already_tested"));
+            Texts.send(player, "experiment.item_already_tested");
             inventoryManager.updateExperimentPreview(
                     top, top.getItem(GridLayout.SLOT_EXPERIMENT), active);
             return;
@@ -417,17 +409,17 @@ public final class ResearchManager implements Listener {
 
         ExperimentMatch match = AspectItemRegistry.findByItemStack(experimentItem);
         if (match == null) {
-            player.sendMessage(Messages.get("experiment.unknown_item"));
+            Texts.send(player, "experiment.unknown_item");
             return;
         }
 
         if (project.hasTestedItem(match.getItemRef())) {
-            player.sendMessage(Messages.get("experiment.item_already_tested"));
+            Texts.send(player, "experiment.item_already_tested");
             return;
         }
 
         if (allMatchAspectsRejected(project, match)) {
-            player.sendMessage(Messages.get("experiment.only_rejected"));
+            Texts.send(player, "experiment.only_rejected");
             return;
         }
 
@@ -437,7 +429,7 @@ public final class ResearchManager implements Listener {
         }
 
         if (!playerManager.trySpendMentalPoints(player, Cache.experimentCost)) {
-            player.sendMessage(Messages.get("mental_points.exhausted"));
+            Texts.send(player, "mental_points.exhausted");
             return;
         }
 
@@ -547,8 +539,7 @@ public final class ResearchManager implements Listener {
         int required = requirement.getRequiredPoints();
         if (DiscoveryScaling.meetsConfirmThreshold(player, points, required)) {
             active.setAspectState(aspectId, AspectState.CONFIRMED);
-            player.sendMessage(Messages.format("experiment.confirmed",
-                    Map.of("aspect", aspectDisplayName(aspectId))));
+            Texts.send(player, "experiment.confirmed", Arg.trusted("aspect", aspectDisplayName(aspectId)));
             checkReveals(player, active, outputDef);
         }
     }
@@ -558,7 +549,7 @@ public final class ResearchManager implements Listener {
             int threshold = DiscoveryScaling.effectiveProductRevealAfterConfirmed(player, outputDef);
             if (RevealHelper.countConfirmedRecipeAspects(active, outputDef) >= threshold) {
                 active.setProductRevealed(true);
-                player.sendMessage(Messages.get("product.revealed"));
+                Texts.send(player, "product.revealed");
             }
         }
     }
@@ -618,8 +609,8 @@ public final class ResearchManager implements Listener {
         }
 
         active.setCompleted(true);
-        player.sendMessage(Messages.get("station.completed"));
-        sendResultGrantedMessage(player, reward);
+        Texts.send(player, "station.completed");
+        Texts.send(player, "result.granted", Arg.component("item", ItemNames.of(reward)));
 
         ResearchCompleteEvent event = new ResearchCompleteEvent(
                 player, active.getInputId(), active.getResolvedOutputId(), resultRef);
@@ -639,20 +630,12 @@ public final class ResearchManager implements Listener {
         stations.remove(station);
         StationStore.deleteStation(loc);
         inventory.clear();
-        if (((StationMenuHolder) inventory.getHolder()).isCurrent(player)) {
+        if (((StationMenuHolder) inventory.getHolder(false)).isCurrent(player)) {
             StationCompleteEffects.play(player, loc);
             if (player.getOpenInventory().getTopInventory().equals(inventory)) {
                 player.closeInventory();
             }
         }
-    }
-
-    private void sendResultGrantedMessage(Player player, ItemStack item) {
-        String itemName = item.getType().name();
-        if (item.getItemMeta() != null && item.getItemMeta().hasDisplayName()) {
-            itemName = item.getItemMeta().getDisplayName();
-        }
-        player.sendMessage(Messages.format("result.granted", Map.of("item", itemName)));
     }
 
     private boolean isRecipeComplete(Player player, OutputDef outputDef, ActiveProject active) {
@@ -675,7 +658,7 @@ public final class ResearchManager implements Listener {
 
     private void handleScrapConfirmClick(Player player, ResearchStation station, int slot) {
         if (slot == InventoryManager.CONFIRM_SCRAP_YES) {
-            scrapStation(station, Messages.get("station.scrapped"));
+            scrapStation(station, "station.scrapped");
             player.closeInventory();
         } else if (slot == InventoryManager.CONFIRM_SCRAP_NO) {
             openMainGui(player, station);
@@ -710,7 +693,7 @@ public final class ResearchManager implements Listener {
         }
 
         if (!tryConsumeStartItemFromHand(player, hand, input)) {
-            player.sendMessage(Messages.get("station.missing_start_item"));
+            Texts.send(player, "station.missing_start_item");
             return null;
         }
 
@@ -738,7 +721,7 @@ public final class ResearchManager implements Listener {
     }
 
     private static void sendUnavailable(Player player) {
-        player.sendMessage(Messages.getOrDefault("station.output_unavailable", OUTPUT_UNAVAILABLE));
+        Texts.send(player, "station.output_unavailable");
     }
 
     private boolean tryConsumeStartItemFromHand(Player player, EquipmentSlot hand, InputDef inputDef) {
@@ -749,23 +732,17 @@ public final class ResearchManager implements Listener {
                 inputDef.getStartItemAmount());
     }
 
-    private void scrapStation(ResearchStation station, String ownerMessage) {
+    private void scrapStation(ResearchStation station, String ownerText) {
         UUID ownerUuid = station.getOwnerUuid();
         Location loc = blockLocation(station.getLocation());
 
         Player owner = Bukkit.getPlayer(ownerUuid);
         if (owner != null && owner.isOnline()) {
-            InventoryView openView = owner.getOpenInventory();
-            String openTitle = openView.getTitle();
-            if ((openTitle.equals(InventoryManager.mainInventoryTitle())
-                    || openTitle.equals(InventoryManager.scrapConfirmTitle()))
-                    && isMenuFor(openView, station)) {
+            if (isMenuFor(StationMenuHolder.of(owner.getOpenInventory()), station)) {
                 // The close handler owns returning the experiment item.
                 owner.closeInventory();
             }
-            if (ownerMessage != null && !ownerMessage.isBlank()) {
-                owner.sendMessage(ownerMessage);
-            }
+            Texts.send(owner, ownerText);
         }
 
         stations.remove(station);
@@ -784,11 +761,11 @@ public final class ResearchManager implements Listener {
         ActiveProject project = station.getProject();
         OutputDef outputDef = OutputLoader.getById(project.getResolvedOutputId());
         InventoryView view = player.getOpenInventory();
+        StationMenuHolder menu = StationMenuHolder.of(view);
         // An output that failed its checks (an empty recipe among them) never finishes for free here.
         if (outputDef == null || project.isCompleted() || !OutputLoader.passedChecks(outputDef.getId())
                 || outputDef.getRecipeAspects(project).isEmpty() || !isRecipeComplete(player, outputDef, project)
-                || !(view.getTopInventory().getHolder() instanceof StationMenuHolder holder)
-                || !holder.isCurrent(player) || !isMenuFor(view, station)) {
+                || !isMenuFor(menu, station) || !menu.isCurrent(player)) {
             return;
         }
         if (checkProjectCompletion(player, station, outputDef, view.getTopInventory())) {
@@ -825,12 +802,11 @@ public final class ResearchManager implements Listener {
      * Resolves the station a research menu was opened for. Each menu carries its lectern location,
      * so a player with several stations only ever acts on the one whose menu is open.
      */
-    private ResearchStation resolveStationForMenu(Player player, InventoryView view) {
-        if (!(view.getTopInventory().getHolder() instanceof StationMenuHolder holder)
-                || !holder.isCurrent(player)) {
+    private ResearchStation resolveStationForMenu(Player player, StationMenuHolder menu) {
+        if (!menu.isCurrent(player)) {
             return null;
         }
-        Location menuLoc = menuStationLocation(view);
+        Location menuLoc = menu.getStationLocation();
         if (menuLoc == null) {
             return null;
         }
@@ -855,16 +831,8 @@ public final class ResearchManager implements Listener {
                 && ownerCharacterId.equalsIgnoreCase(activeCharacterId);
     }
 
-    private boolean isMenuFor(InventoryView view, ResearchStation station) {
-        Location menuLoc = menuStationLocation(view);
-        return menuLoc != null && station.isAt(menuLoc);
-    }
-
-    private Location menuStationLocation(InventoryView view) {
-        if (view.getTopInventory().getHolder() instanceof StationMenuHolder holder) {
-            return holder.getStationLocation();
-        }
-        return null;
+    private static boolean isMenuFor(StationMenuHolder menu, ResearchStation station) {
+        return menu != null && menu.getStationLocation() != null && station.isAt(menu.getStationLocation());
     }
 
     /**

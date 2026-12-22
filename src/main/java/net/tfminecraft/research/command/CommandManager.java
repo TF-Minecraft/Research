@@ -9,8 +9,9 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 
-import net.tfminecraft.research.Messages;
 import net.tfminecraft.research.Research;
+import net.tfminecraft.research.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
 
 public final class CommandManager implements CommandExecutor, TabCompleter {
 
@@ -19,23 +20,38 @@ public final class CommandManager implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!sender.hasPermission("research.admin")) {
-            sender.sendMessage(Messages.get("command.no_permission"));
+            Texts.send(sender, "command.no_permission");
             return true;
         }
 
         if (args.length == 0) {
-            sender.sendMessage(Messages.get("command.usage"));
+            Texts.send(sender, "command.usage");
             return true;
         }
 
         if ("reload".equalsIgnoreCase(args[0])) {
-            boolean ok = Research.plugin.reloadAll();
-            sender.sendMessage(ok ? Messages.get("reload.success") : Messages.get("reload.failed"));
+            reload(sender);
             return true;
         }
 
-        sender.sendMessage(Messages.get("command.unknown_subcommand"));
+        Texts.send(sender, "command.unknown_subcommand");
         return true;
+    }
+
+    private static void reload(CommandSender sender) {
+        if (Research.plugin.reloadAll()) {
+            Texts.send(sender, "reload.success");
+        } else {
+            Texts.sendProblem(sender, "reload.failed");
+        }
+        List<String> problems = Texts.problems();
+        if (problems.isEmpty()) {
+            return;
+        }
+        Texts.sendProblem(sender, "reload.problems", Arg.text("count", problems.size()));
+        for (String problem : problems) {
+            Texts.sendProblem(sender, "reload.problem", Arg.text("problem", problem));
+        }
     }
 
     @Override

@@ -27,7 +27,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
-import net.tfminecraft.research.Messages;
+import net.tfminecraft.research.Texts;
 import net.tfminecraft.research.database.StationStore;
 import net.tfminecraft.research.model.ResearchStation;
 import net.tfminecraft.research.util.GridLayout;
@@ -64,10 +64,9 @@ class ResearchRefundTest {
         when(owner.getInventory()).thenReturn(inventory);
         when(owner.getWorld()).thenReturn(world);
         when(owner.getLocation()).thenReturn(location);
-        when(view.getTitle()).thenReturn("Research Station");
         when(view.getTopInventory()).thenReturn(top);
         when(view.getPlayer()).thenReturn(owner);
-        when(top.getHolder()).thenReturn(new StationMenuHolder(location, null));
+        when(top.getHolder(false)).thenReturn(new StationMenuHolder(location, null));
         when(top.getItem(GridLayout.SLOT_EXPERIMENT)).thenAnswer(call -> slot.get());
         doAnswer(call -> {
             slot.set(call.getArgument(1));
@@ -79,11 +78,9 @@ class ResearchRefundTest {
         ResearchStation station = new ResearchStation(location, ownerId, null);
         try (MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
                 MockedStatic<StationStore> store = mockStatic(StationStore.class);
-                MockedStatic<InventoryManager> menus = mockStatic(InventoryManager.class);
-                MockedStatic<Messages> messages = mockStatic(Messages.class)) {
+                MockedStatic<Texts> texts = mockStatic(Texts.class)) {
             bukkit.when(() -> Bukkit.getPlayer(ownerId)).thenReturn(owner);
             store.when(StationStore::loadAll).thenReturn(List.of(station));
-            menus.when(InventoryManager::mainInventoryTitle).thenReturn("Research Station");
             ResearchManager manager = new ResearchManager(null);
             manager.start();
 

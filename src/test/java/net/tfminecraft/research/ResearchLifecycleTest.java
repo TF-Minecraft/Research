@@ -1,5 +1,7 @@
 package net.tfminecraft.research;
 
+import net.tfminecraft.tlibs.feedback.MessageType;
+import net.tfminecraft.tlibs.feedback.SentMessages;
 import net.tfminecraft.research.command.CommandManager;
 import net.tfminecraft.research.estate.EstateProbe;
 import net.tfminecraft.research.loader.ConfigLoader;
@@ -121,19 +123,39 @@ class ResearchLifecycleTest {
     @Test void adminCommandUsesPermissionsReportsReloadOutcomeAndCompletesOnlyFirstArgument() {
         Research.plugin = mock(Research.class);
         CommandManager commands = new CommandManager(); CommandSender sender = mock(CommandSender.class);
-        Command command = mock(Command.class); Messages.clear();
-        assertTrue(commands.onCommand(sender,command,"research",new String[0])); verify(sender).sendMessage("command.no_permission");
-        assertEquals(List.of(),commands.onTabComplete(sender,command,"research",new String[]{""}));
-        when(sender.hasPermission("research.admin")).thenReturn(true);
-        assertTrue(commands.onCommand(sender,command,"research",new String[0])); verify(sender).sendMessage("command.usage");
-        commands.onCommand(sender,command,"research",new String[]{"reload"}); verify(sender).sendMessage("reload.failed");
-        when(Research.plugin.reloadAll()).thenReturn(true);
-        commands.onCommand(sender,command,"research",new String[]{"RELOAD"}); verify(sender).sendMessage("reload.success");
-        commands.onCommand(sender,command,"research",new String[]{"bad"}); verify(sender).sendMessage("command.unknown_subcommand");
+        Command command = mock(Command.class);
+        try (var texts = RecordedTexts.record()) {
+            assertTrue(commands.onCommand(sender,command,"research",new String[0])); verify(sender).sendMessage("command.no_permission");
+            assertEquals(List.of(),commands.onTabComplete(sender,command,"research",new String[]{""}));
+            when(sender.hasPermission("research.admin")).thenReturn(true);
+            assertTrue(commands.onCommand(sender,command,"research",new String[0])); verify(sender).sendMessage("command.usage");
+            when(Research.plugin.reloadAll()).thenReturn(true);
+            commands.onCommand(sender,command,"research",new String[]{"RELOAD"}); verify(sender).sendMessage("reload.success");
+            commands.onCommand(sender,command,"research",new String[]{"bad"}); verify(sender).sendMessage("command.unknown_subcommand");
+        }
         assertEquals(List.of("reload"),commands.onTabComplete(sender,command,"research",new String[]{""}));
         assertEquals(List.of("reload"),commands.onTabComplete(sender,command,"research",new String[]{"RE"}));
         assertEquals(List.of("reload"),commands.onTabComplete(sender,command,"research",new String[]{"reload"}));
         assertEquals(List.of(),commands.onTabComplete(sender,command,"research",new String[]{"zzz"}));
         assertEquals(List.of(),commands.onTabComplete(sender,command,"research",new String[]{"reload",""}));
+    }
+
+    @Test void reloadTellsStaffAboutFailuresAndAboutTextsThatWereNotApplied() throws Exception {
+        Research plugin = MockBukkit.load(Research.class); CommandSender staff = mock(CommandSender.class);
+        when(staff.hasPermission("research.admin")).thenReturn(true);
+        Path folder = plugin.getDataFolder().toPath();
+        try (SentMessages sent = SentMessages.record()) {
+            Files.writeString(folder.resolve("messages.yml"), "station: {in_use: Busy}\n");
+            new CommandManager().onCommand(staff, mock(Command.class), "research", new String[]{"reload"});
+            assertEquals("[STAFF \"Configuration reloaded.\"]", sent.all().stream().map(Object::toString).toList().toString());
+            assertEquals("Busy", Texts.get("station.in_use").plain());
+            sent.clear();
+            Files.writeString(folder.resolve("messages.yml"), "prefix: old\n");
+            Files.writeString(folder.resolve("gui.yml"), "items: {confirm_button: unknown}\n");
+            new CommandManager().onCommand(staff, mock(Command.class), "research", new String[]{"reload"});
+            sent.assertSent(staff, MessageType.STAFF, "Reload failed. Check the console for errors.");
+            sent.assertSent(staff, MessageType.STAFF, "messages.yml has 1 problem(s):");
+            assertTrue(sent.all().getLast().message().plain().startsWith("prefix"));
+        }
     }
 }

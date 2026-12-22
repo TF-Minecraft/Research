@@ -55,7 +55,7 @@ import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 
 import net.tfminecraft.research.Cache;
-import net.tfminecraft.research.Messages;
+import net.tfminecraft.research.RecordedTexts;
 import net.tfminecraft.research.Research;
 import net.tfminecraft.research.database.StationStore;
 import net.tfminecraft.research.event.ResearchCompleteEvent;
@@ -100,7 +100,6 @@ class ResearchManagerTest {
     private Block lectern;
     private Location location;
     private UUID owner;
-    private AtomicReference<String> title;
     private Map<Integer, ItemStack> topItems;
     private Map<Integer, ItemStack> bottomItems;
     private ResearchStation station;
@@ -119,7 +118,6 @@ class ResearchManagerTest {
     private MockedStatic<StationStartEffects> startEffects;
     private MockedStatic<StationCompleteEffects> completeEffects;
     private MockedStatic<SoundKeys> sounds;
-    private MockedStatic<Messages> messages;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -170,17 +168,15 @@ class ResearchManagerTest {
         bottom = mock(PlayerInventory.class);
         top = mock(Inventory.class);
         view = mock(InventoryView.class);
-        title = new AtomicReference<>("Research Station");
         topItems = new HashMap<>();
         bottomItems = new HashMap<>();
         when(player.getInventory()).thenReturn(bottom);
         when(player.getOpenInventory()).thenReturn(view);
         when(view.getPlayer()).thenReturn(player);
-        when(view.getTitle()).thenAnswer(call -> title.get());
         when(view.getTopInventory()).thenReturn(top);
         when(view.getBottomInventory()).thenReturn(bottom);
         when(top.getSize()).thenReturn(54);
-        when(top.getHolder()).thenReturn(new StationMenuHolder(location, session));
+        when(top.getHolder(false)).thenReturn(new StationMenuHolder(location, session));
         when(top.getItem(anyInt())).thenAnswer(call -> topItems.get(call.getArgument(0)));
         doAnswer(call -> { topItems.put(call.getArgument(0), call.getArgument(1)); return null; })
                 .when(top).setItem(anyInt(), nullable(ItemStack.class));
@@ -225,15 +221,8 @@ class ResearchManagerTest {
         startEffects = scoped(mockStatic(StationStartEffects.class));
         completeEffects = scoped(mockStatic(StationCompleteEffects.class));
         sounds = scoped(mockStatic(SoundKeys.class));
-        messages = scoped(mockStatic(Messages.class));
-        messages.when(() -> Messages.get(anyString())).thenAnswer(call -> call.getArgument(0));
-        messages.when(() -> Messages.getOrDefault(anyString(), anyString())).thenAnswer(call -> call.getArgument(0));
-        messages.when(() -> Messages.format(anyString(), anyMap()))
-                .thenAnswer(call -> call.getArgument(0) + " " + call.getArgument(1));
+        scoped(RecordedTexts.record());
         scoped(mockStatic(MmoAttributes.class));
-        MockedStatic<InventoryManager> menuTitles = scoped(mockStatic(InventoryManager.class));
-        menuTitles.when(InventoryManager::mainInventoryTitle).thenReturn("Research Station");
-        menuTitles.when(InventoryManager::scrapConfirmTitle).thenReturn("Confirm Scrap");
         MockedConstruction<InventoryManager> constructors = scoped(mockConstruction(InventoryManager.class));
         manager = new ResearchManager(points);
         menus = constructors.constructed().getFirst();
@@ -291,7 +280,7 @@ class ResearchManagerTest {
     void unrelatedInventoryWithMatchingTitleKeepsItsItems() {
         ItemStack item = stack(Material.DIAMOND, 3);
         topItems.put(GridLayout.SLOT_EXPERIMENT, item);
-        when(top.getHolder()).thenReturn(null);
+        when(top.getHolder(false)).thenReturn(null);
 
         manager.onInventoryClose(new InventoryCloseEvent(view));
 
@@ -670,7 +659,7 @@ class ResearchManagerTest {
     void breakingResearchScrapsPersistedStateAndNotifiesAvailableOwner(String availability) {
         if (availability.equals("absent")) bukkit.when(() -> Bukkit.getPlayer(owner)).thenReturn(null);
         if (availability.equals("offline")) when(player.isOnline()).thenReturn(false);
-        if (availability.equals("online-other-menu")) title.set("Another menu");
+        if (availability.equals("online-other-menu")) when(top.getHolder(false)).thenReturn(null);
 
         manager.onStationBreak(new BlockBreakEvent(lectern, player));
 
@@ -682,7 +671,7 @@ class ResearchManagerTest {
 
     @Test
     void breakingOneStationDoesNotCloseAnotherStationsMenu() {
-        when(top.getHolder()).thenReturn(new StationMenuHolder(location.clone().add(10, 0, 0), session));
+        when(top.getHolder(false)).thenReturn(new StationMenuHolder(location.clone().add(10, 0, 0), session));
         manager.onStationBreak(new BlockBreakEvent(lectern, player));
         verify(player, never()).closeInventory();
         assertNull(manager.getStationAt(location));
@@ -717,13 +706,12 @@ class ResearchManagerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"other-title", "not-player", "no-holder", "no-location", "missing-station", "other-owner"})
+    @ValueSource(strings = {"not-player", "no-holder", "no-location", "missing-station", "other-owner"})
     void invalidMenuClicksCannotActOnStations(String problem) {
-        if (problem.equals("other-title")) title.set("Other");
         if (problem.equals("not-player")) when(view.getPlayer()).thenReturn(mock(HumanEntity.class));
-        if (problem.equals("no-holder")) when(top.getHolder()).thenReturn(null);
-        if (problem.equals("no-location")) when(top.getHolder()).thenReturn(new StationMenuHolder(null, session));
-        if (problem.equals("missing-station")) when(top.getHolder()).thenReturn(new StationMenuHolder(location.clone().add(1, 0, 0), session));
+        if (problem.equals("no-holder")) when(top.getHolder(false)).thenReturn(null);
+        if (problem.equals("no-location")) when(top.getHolder(false)).thenReturn(new StationMenuHolder(null, session));
+        if (problem.equals("missing-station")) when(top.getHolder(false)).thenReturn(new StationMenuHolder(location.clone().add(1, 0, 0), session));
         if (problem.equals("other-owner")) station.setOwnerUuid(UUID.randomUUID());
         topItems.put(GridLayout.SLOT_SCRAP, stack(Material.PAPER, 1));
 
@@ -734,16 +722,17 @@ class ResearchManagerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Research Station", "Confirm Scrap", "Other"})
-    void dragsAreCancelledForResearchMenuTitles(String inventoryTitle) {
-        title.set(inventoryTitle);
+    @ValueSource(strings = {"main", "scrap", "other"})
+    void dragsAreCancelledForResearchMenus(String menu) {
+        if (menu.equals("scrap")) scrapMenu();
+        if (menu.equals("other")) when(top.getHolder(false)).thenReturn(null);
         InventoryDragEvent event = mock(InventoryDragEvent.class);
         when(event.getWhoClicked()).thenReturn(player);
         when(event.getView()).thenReturn(view);
 
         manager.onInventoryDrag(event);
 
-        verify(event, times(inventoryTitle.equals("Other") ? 0 : 1)).setCancelled(true);
+        verify(event, times(menu.equals("other") ? 0 : 1)).setCancelled(true);
         when(event.getWhoClicked()).thenReturn(mock(HumanEntity.class));
         clearInvocations(event);
         manager.onInventoryDrag(event);
@@ -751,9 +740,12 @@ class ResearchManagerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"other-title", "not-player", "empty", "air"})
+    @ValueSource(strings = {"scrap-menu", "not-player", "empty", "air"})
     void closeIgnoresNonResearchOrEmptyInventories(String problem) {
-        if (problem.equals("other-title")) title.set("Other");
+        if (problem.equals("scrap-menu")) {
+            scrapMenu();
+            topItems.put(GridLayout.SLOT_EXPERIMENT, stack(Material.DIAMOND, 1));
+        }
         if (problem.equals("not-player")) when(view.getPlayer()).thenReturn(mock(HumanEntity.class));
         if (problem.equals("air")) topItems.put(GridLayout.SLOT_EXPERIMENT, stack(Material.AIR, 0));
         manager.onInventoryClose(new InventoryCloseEvent(view));
@@ -815,34 +807,13 @@ class ResearchManagerTest {
 
     @Test
     void breakingResearchDoesNotCloseASameTitleForeignMenu() {
-        when(top.getHolder()).thenReturn(null);
+        when(top.getHolder(false)).thenReturn(null);
 
         manager.onStationBreak(new BlockBreakEvent(lectern, player));
 
         assertNull(manager.getStationAt(location));
         verify(player, never()).closeInventory();
         verify(player).sendMessage("station.broken");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"", " "})
-    void configuredEmptyScrapMessageDoesNotSendAnEmptyChatLine(String message) {
-        messages.when(() -> Messages.get("station.broken")).thenReturn(message);
-
-        manager.onStationBreak(new BlockBreakEvent(lectern, player));
-
-        verify(player, never()).sendMessage(anyString());
-        assertNull(manager.getStationAt(location));
-    }
-
-    @Test
-    void absentScrapMessageStillDeletesTheStation() {
-        messages.when(() -> Messages.get("station.broken")).thenReturn(null);
-
-        manager.onStationBreak(new BlockBreakEvent(lectern, player));
-
-        verify(player, never()).sendMessage(anyString());
-        assertNull(manager.getStationAt(location));
     }
 
     @Test
@@ -1110,7 +1081,7 @@ class ResearchManagerTest {
 
         assertEquals(AspectState.CONFIRMED, project.getAspectState("fire"));
         assertTrue(project.isProductRevealed());
-        verify(player).sendMessage("experiment.confirmed {aspect=Fire}");
+        verify(player).sendMessage("experiment.confirmed Aspect confirmed: Fire");
         verify(player, times(alreadyRevealed ? 0 : 1)).sendMessage("product.revealed");
         assertSame(station, manager.getStationAt(location));
     }
@@ -1126,7 +1097,7 @@ class ResearchManagerTest {
 
         assertEquals(AspectState.CONFIRMED, project.getAspectState("fire"));
         assertFalse(project.isProductRevealed());
-        verify(player).sendMessage("experiment.confirmed {aspect=fire}");
+        verify(player).sendMessage("experiment.confirmed Aspect confirmed: fire");
         verify(player, never()).sendMessage("product.revealed");
     }
 
@@ -1163,7 +1134,7 @@ class ResearchManagerTest {
             ItemMeta meta = mock(ItemMeta.class);
             when(reward.getItemMeta()).thenReturn(meta);
             when(meta.hasDisplayName()).thenReturn(metadata.equals("named-meta"));
-            when(meta.getDisplayName()).thenReturn("Special discovery");
+            when(meta.displayName()).thenReturn(net.kyori.adventure.text.Component.text("Special discovery"));
         }
         items.when(() -> ItemRef.build("vanilla.DIAMOND")).thenReturn(reward);
         rewards.when(() -> ResultSpawnEffects.spawnAtStation(location, reward)).thenReturn(true);
@@ -1175,8 +1146,8 @@ class ResearchManagerTest {
         assertTrue(topItems.isEmpty());
         verify(player).closeInventory();
         verify(player).sendMessage("station.completed");
-        verify(player).sendMessage("result.granted {item="
-                + (metadata.equals("named-meta") ? "Special discovery" : "DIAMOND") + "}");
+        verify(player).sendMessage("result.granted You received "
+                + (metadata.equals("named-meta") ? "Special discovery" : "Diamond") + ".");
         ArgumentCaptor<ResearchCompleteEvent> event = ArgumentCaptor.forClass(ResearchCompleteEvent.class);
         verify(pluginManager).callEvent(event.capture());
         assertSame(player, event.getValue().getPlayer());
@@ -1332,12 +1303,12 @@ class ResearchManagerTest {
         if (situation.equals("failed-checks")) OutputChecks.markFailed("output");
         if (situation.equals("empty-recipe")) output(Map.of());
         if (situation.equals("already-completed")) project.setCompleted(true);
-        if (situation.equals("foreign-menu")) when(top.getHolder()).thenReturn(null);
+        if (situation.equals("foreign-menu")) when(top.getHolder(false)).thenReturn(null);
         if (situation.equals("other-station")) {
-            when(top.getHolder()).thenReturn(new StationMenuHolder(location.clone().add(5, 0, 0), session));
+            when(top.getHolder(false)).thenReturn(new StationMenuHolder(location.clone().add(5, 0, 0), session));
         }
         if (situation.equals("stale-menu")) {
-            when(top.getHolder()).thenReturn(new StationMenuHolder(location, new CharacterSession(session.ref(), 9)));
+            when(top.getHolder(false)).thenReturn(new StationMenuHolder(location, new CharacterSession(session.ref(), 9)));
         }
 
         manager.onStationInteract(interact(Action.RIGHT_CLICK_BLOCK, lectern,
@@ -1583,7 +1554,7 @@ class ResearchManagerTest {
     }
 
     private void scrapMenu() {
-        title.set("Confirm Scrap");
+        when(top.getHolder(false)).thenReturn(new StationMenuHolder(location, session, true));
         when(top.getSize()).thenReturn(9);
     }
 

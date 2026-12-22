@@ -25,7 +25,7 @@ import org.bukkit.inventory.ItemStack;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
-import net.tfminecraft.research.Messages;
+import net.tfminecraft.research.Texts;
 import net.tfminecraft.research.database.StationStore;
 import net.tfminecraft.research.model.ResearchStation;
 
@@ -49,22 +49,18 @@ class MultipleStationsTest {
         when(owner.getUniqueId()).thenReturn(ownerId);
         when(owner.isOnline()).thenReturn(true);
         when(owner.getOpenInventory()).thenReturn(view);
-        when(view.getTitle()).thenReturn("Confirm Scrap");
         when(view.getTopInventory()).thenReturn(top);
         when(view.getPlayer()).thenReturn(owner);
         when(view.convertSlot(InventoryManager.CONFIRM_SCRAP_YES)).thenReturn(InventoryManager.CONFIRM_SCRAP_YES);
         when(view.getItem(InventoryManager.CONFIRM_SCRAP_YES)).thenReturn(mock(ItemStack.class));
-        when(top.getHolder()).thenReturn(new StationMenuHolder(second, session));
+        when(top.getHolder(false)).thenReturn(new StationMenuHolder(second, session, true));
 
         try (MockedStatic<Characters> characters = mockStatic(Characters.class);
                 MockedStatic<Bukkit> bukkit = mockStatic(Bukkit.class);
                 MockedStatic<StationStore> store = mockStatic(StationStore.class);
-                MockedStatic<InventoryManager> menus = mockStatic(InventoryManager.class);
-                MockedStatic<Messages> messages = mockStatic(Messages.class)) {
+                MockedStatic<Texts> texts = mockStatic(Texts.class)) {
             bukkit.when(() -> Bukkit.getPlayer(ownerId)).thenReturn(owner);
             store.when(StationStore::loadAll).thenReturn(List.of(firstStation, secondStation));
-            menus.when(InventoryManager::mainInventoryTitle).thenReturn("Research Station");
-            menus.when(InventoryManager::scrapConfirmTitle).thenReturn("Confirm Scrap");
             characters.when(() -> Characters.isCurrent(session)).thenReturn(true);
             PlayerManager points = mock(PlayerManager.class);
             when(points.getActiveCharacterId(owner)).thenReturn(session.ref().characterId().toString());
