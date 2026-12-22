@@ -12,38 +12,16 @@ class ResearchTextAndModelTest {
     private ResearchTestState state;
     @BeforeEach void setup() throws Exception { state = new ResearchTestState(); }
     @AfterEach void teardown() throws Exception { state.close(); }
-    @Test void messageAndGuiFormattingKeepChatPrefixOutOfGuiAndHandleEmptyValues() {
-        Messages.clear(); Messages.setPrefix(null); Messages.put("greeting", "Hello {name}");
-        assertFalse(Messages.has(null)); assertFalse(Messages.has("missing")); assertTrue(Messages.has("greeting"));
-        assertEquals("missing", Messages.get("missing"));
-        Messages.setPrefix("[Research] ");
-        assertEquals("[Research] Hello Ryan", Messages.format("greeting",Map.of("name","Ryan")));
-        assertEquals("Hello Ryan", GuiText.guiMessage("greeting",Map.of("name","Ryan")));
-        assertEquals("Hello {name}", Messages.formatBody("greeting",null));
-        Messages.put("empty",null); assertEquals("",Messages.formatBody("empty",null));
-        assertEquals("",GuiText.format(null)); assertEquals("",GuiText.label(null)); assertEquals("label",GuiText.label("label"));
-        GuiCache.resetColors(null); assertEquals("#ffffff",GuiText.color("missing"));
-        GuiCache.resetColors(Map.of());
-        Map<String,String> colors = new HashMap<>(); colors.put("aspect_confirmed","#112233"); colors.put("blank"," ");
-        GuiCache.resetColors(colors); colors.clear();
-        assertEquals("#112233",GuiText.color("aspect_confirmed")); assertEquals("fallback",GuiCache.color("blank","fallback"));
-        assertThrows(UnsupportedOperationException.class, () -> GuiCache.colors.put("x","y"));
-        assertEquals("",ChatColor.stripColor(GuiText.text("missing",null)));
-        assertEquals("word",ChatColor.stripColor(GuiText.text("missing","word")));
+    @Test void aspectTextKeepsItsOwnLookUntilConfirmedOrRejected() {
+        assertEquals("",GuiText.format(null)); assertEquals("label",GuiText.format("label"));
         assertEquals(List.of(),GuiText.formatLoreLines(null)); assertEquals(List.of(),GuiText.formatLoreLines(List.of()));
         assertEquals(List.of("one",""),GuiText.formatLoreLines(Arrays.asList("one",null)));
-        GuiCache.undiscoveredAspectName = "Hidden"; assertEquals("Hidden",GuiText.undiscoveredAspectName());
-        GuiCache.undiscoveredAspectName = " "; assertEquals("???",ChatColor.stripColor(GuiText.undiscoveredAspectName()));
-        GuiCache.undiscoveredAspectName = null; assertEquals("???",ChatColor.stripColor(GuiText.undiscoveredAspectName()));
-        GuiCache.undiscoveredAspectLore = List.of("hint"); assertEquals(List.of("hint"),GuiText.undiscoveredAspectLore());
         for (var style : GuiText.AspectNameStyle.values()) assertEquals("name",ChatColor.stripColor(GuiText.aspectName(style,"§aname")));
+        assertEquals("§aname",GuiText.aspectName(GuiText.AspectNameStyle.PLAIN,"§aname"));
+        assertFalse(GuiText.aspectName(GuiText.AspectNameStyle.CONFIRMED,"§aname").contains("§a"));
         assertEquals("",GuiText.aspectName(GuiText.AspectNameStyle.PLAIN,null));
     }
-    @Test void messagesMissingFromAnOlderMessagesFileUseTheirFallbackWithThePrefix() {
-        Messages.clear(); Messages.setPrefix("[Research] "); Messages.put("station.output_unavailable", "Configured");
-        assertEquals("[Research] Configured", Messages.getOrDefault("station.output_unavailable", "Fallback"));
-        assertEquals("[Research] Fallback", Messages.getOrDefault("station.absent", "Fallback"));
-    }
+
     @Test void completionEventPublishesStablePluginApi() {
         var player = org.mockito.Mockito.mock(org.bukkit.entity.Player.class);
         var event = new net.tfminecraft.research.event.ResearchCompleteEvent(player,"input","output","v.paper");

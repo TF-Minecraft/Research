@@ -2,9 +2,6 @@ package net.tfminecraft.research.loader;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
@@ -55,40 +52,10 @@ public final class GuiLoader implements LoaderInterface {
             GuiCache.leftFiller = items.getString("left_filler", GuiCache.leftFiller);
         }
 
-        ConfigurationSection labels = config.getConfigurationSection("labels");
-        if (labels != null) {
-            GuiCache.inventoryTitleLabel = labels.getString("inventory_title", GuiCache.inventoryTitleLabel);
-            GuiCache.scrapConfirmTitleLabel = labels.getString(
-                    "scrap_confirm_title", GuiCache.scrapConfirmTitleLabel);
-            GuiCache.undiscoveredAspectName = labels.getString(
-                    "undiscovered_aspect_name", GuiCache.undiscoveredAspectName);
-            if (labels.isList("undiscovered_aspect_lore")) {
-                GuiCache.undiscoveredAspectLore = List.copyOf(labels.getStringList("undiscovered_aspect_lore"));
-            } else {
-                GuiCache.undiscoveredAspectLore = List.of();
-            }
-            GuiCache.scrapButtonLabel = labels.getString("scrap_button", GuiCache.scrapButtonLabel);
-            GuiCache.confirmExperimentLabel = labels.getString(
-                    "confirm_experiment", GuiCache.confirmExperimentLabel);
-            GuiCache.experimentCompletedLabel = labels.getString(
-                    "experiment_completed", GuiCache.experimentCompletedLabel);
-            GuiCache.scrapConfirmYesLabel = labels.getString(
-                    "scrap_confirm_yes", GuiCache.scrapConfirmYesLabel);
-            GuiCache.scrapConfirmNoLabel = labels.getString(
-                    "scrap_confirm_no", GuiCache.scrapConfirmNoLabel);
+        if (config.isSet("labels") || config.isSet("colors")) {
+            Research.plugin.getLogger().info("[Research] labels and colors in gui.yml are no longer used."
+                    + " Change those texts in messages.yml.");
         }
-
-        Map<String, String> colorTokens = new LinkedHashMap<>();
-        ConfigurationSection colors = config.getConfigurationSection("colors");
-        if (colors != null) {
-            for (String key : colors.getKeys(false)) {
-                String value = colors.getString(key, "");
-                if (value != null && !value.isBlank()) {
-                    colorTokens.put(key, value);
-                }
-            }
-        }
-        GuiCache.resetColors(colorTokens);
         return true;
     }
 }

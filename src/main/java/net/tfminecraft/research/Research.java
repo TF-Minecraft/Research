@@ -11,7 +11,6 @@ import net.tfminecraft.research.estate.StationEstate;
 import net.tfminecraft.research.loader.AspectLoader;
 import net.tfminecraft.research.loader.ConfigLoader;
 import net.tfminecraft.research.loader.GuiLoader;
-import net.tfminecraft.research.loader.MessagesLoader;
 import net.tfminecraft.research.loader.InputLoader;
 import net.tfminecraft.research.loader.OutputLoader;
 import net.tfminecraft.research.loader.TemplateLoader;
@@ -24,7 +23,6 @@ public class Research extends JavaPlugin {
     public static Research plugin;
 
     private final ConfigLoader configLoader = new ConfigLoader();
-    private final MessagesLoader messagesLoader = new MessagesLoader();
     private final GuiLoader guiLoader = new GuiLoader();
     private final AspectLoader aspectLoader = new AspectLoader();
     private final OutputLoader outputLoader = new OutputLoader();
@@ -39,8 +37,9 @@ public class Research extends JavaPlugin {
     public void onEnable() {
         try {
             net.tfminecraft.tlibs.character.Characters.available();
+            Texts.load(this);
         } catch (LinkageError error) {
-            getLogger().severe("Research requires TLibs 2.3.0 or newer. Update TLibs and restart the server.");
+            getLogger().severe("Research requires TLibs 2.9.0 or newer. Update TLibs and restart the server.");
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
@@ -81,13 +80,13 @@ public class Research extends JavaPlugin {
     }
 
     public boolean reloadAll() {
+        Texts.reload();
         return loadConfigs();
     }
 
     public boolean loadConfigs() {
         boolean ok = true;
         ok &= configLoader.loadSafe(new File(getDataFolder(), "config.yml"));
-        ok &= messagesLoader.loadSafe(new File(getDataFolder(), "messages.yml"));
         ok &= guiLoader.loadSafe(new File(getDataFolder(), "gui.yml"));
         ok &= aspectLoader.loadFolder(new File(getDataFolder(), "aspects"));
         ok &= templateLoader.loadFolder(new File(getDataFolder(), "templates"));
@@ -136,9 +135,6 @@ public class Research extends JavaPlugin {
     }
 
     private void createFolders() {
-        if (!getDataFolder().exists()) {
-            getDataFolder().mkdir();
-        }
         mkdir("data");
         mkdir("data/players");
         mkdir("data/stations");
@@ -158,7 +154,6 @@ public class Research extends JavaPlugin {
     private void createConfigs() {
         String[] defaultFiles = {
             "config.yml",
-            "messages.yml",
             "gui.yml"
         };
         for (String path : defaultFiles) {

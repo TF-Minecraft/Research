@@ -15,7 +15,7 @@ public final class ResearchTestState implements AutoCloseable {
     private final Map<Field, Object> values = new LinkedHashMap<>();
 
     public ResearchTestState() throws IllegalAccessException {
-        for (Class<?> type : new Class<?>[]{Research.class, Cache.class, GuiCache.class, Messages.class,
+        for (Class<?> type : new Class<?>[]{Research.class, Cache.class, GuiCache.class, Texts.class,
                 AspectLoader.class, InputLoader.class, OutputLoader.class, TemplateLoader.class, AspectItemRegistry.class}) {
             for (Field field : type.getDeclaredFields()) {
                 if (!Modifier.isStatic(field.getModifiers())) continue;

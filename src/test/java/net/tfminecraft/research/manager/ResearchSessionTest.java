@@ -34,7 +34,8 @@ import org.mockbukkit.mockbukkit.entity.PlayerMock;
 import org.mockito.MockedStatic;
 
 import net.tfminecraft.research.Cache;
-import net.tfminecraft.research.Messages;
+import net.tfminecraft.tlibs.feedback.MessageType;
+import net.tfminecraft.tlibs.feedback.SentMessages;
 import net.tfminecraft.research.Research;
 import net.tfminecraft.research.ResearchTestState;
 import net.tfminecraft.research.database.StationStore;
@@ -59,6 +60,8 @@ class ResearchSessionTest {
     private Block lectern;
     private MockedStatic<StationStore> store;
     private List<ResearchStation> saved;
+    private SentMessages sent;
+    private MockedStatic<StationMenuHolder> holders;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -79,8 +82,10 @@ class ResearchSessionTest {
         Cache.stationBlock = Material.LECTERN;
         Cache.stationPermission = "";
         OutputLoader.get().clear();
-        Messages.clear();
-        Messages.put("station.character_required", "Character is loading.");
+        sent = SentMessages.record();
+        // MockBukkit lacks getHolder(boolean) and would skip these tests; the plain lookup finds the same holder.
+        holders = mockStatic(StationMenuHolder.class, call -> call.<InventoryView>getArgument(0)
+                .getTopInventory().getHolder() instanceof StationMenuHolder holder ? holder : null);
         lectern = server.addSimpleWorld("research").getBlockAt(1, 64, 1);
         lectern.setType(Material.LECTERN);
         ActiveProject project = new ActiveProject("input", "unknown-output", "vanilla.DIAMOND");
@@ -106,6 +111,8 @@ class ResearchSessionTest {
     void tearDown() throws Exception {
         HandlerList.unregisterAll(manager);
         store.close();
+        sent.close();
+        holders.close();
         MockBukkit.unmock();
         state.close();
     }
@@ -153,7 +160,7 @@ class ResearchSessionTest {
         current = null;
         interact();
         assertNull(station.getOwnerCharacterId());
-        assertEquals("Character is loading.", player.nextMessage());
+        sent.assertSent(player, MessageType.DENIED, "Not ready | Your character is not ready to research yet");
         current = ready;
         interact();
         assertNull(station.getOwnerCharacterId());

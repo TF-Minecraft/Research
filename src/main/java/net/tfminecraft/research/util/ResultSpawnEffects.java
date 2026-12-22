@@ -1,7 +1,5 @@
 package net.tfminecraft.research.util;
 
-import java.util.Locale;
-import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
 import org.bukkit.Location;
@@ -14,9 +12,12 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 
+import net.kyori.adventure.text.Component;
 import net.tfminecraft.research.Cache;
-import net.tfminecraft.research.Messages;
 import net.tfminecraft.research.Research;
+import net.tfminecraft.research.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
+import net.tfminecraft.tlibs.feedback.Message;
 
 public final class ResultSpawnEffects {
 
@@ -44,7 +45,7 @@ public final class ResultSpawnEffects {
         ThreadLocalRandom rng = ThreadLocalRandom.current();
         Item ent = world.dropItem(pop, item.clone());
         ent.setPickupDelay(0);
-        ent.setCustomName(entityNameFor(item));
+        ent.customName(entityNameFor(item));
         ent.setCustomNameVisible(true);
         kickUp(ent, rng);
         startCritTrail(ent, Cache.resultSpawnTrailTicks, Cache.resultSpawnTrailIntervalTicks);
@@ -81,18 +82,10 @@ public final class ResultSpawnEffects {
         }.runTaskTimer(Research.plugin, 0L, interval);
     }
 
-    private static String entityNameFor(ItemStack item) {
-        return Messages.formatBody("result.entity_name", Map.of(
-                "amount", String.valueOf(item.getAmount()),
-                "item", displayNameOf(item)));
-    }
-
-    private static String displayNameOf(ItemStack item) {
-        var meta = item.getItemMeta();
-        if (meta != null && meta.hasDisplayName()) {
-            return meta.getDisplayName();
-        }
-        String raw = item.getType().name().toLowerCase(Locale.ROOT).replace('_', ' ');
-        return Character.toUpperCase(raw.charAt(0)) + raw.substring(1);
+    /** Null when the text is blank, so the item shows its own name. */
+    private static Component entityNameFor(ItemStack item) {
+        Message name = Texts.get("result.entity_name",
+                Arg.text("amount", item.getAmount()), Arg.component("item", ItemNames.of(item)));
+        return name.isEmpty() ? null : name.component();
     }
 }

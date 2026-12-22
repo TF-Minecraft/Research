@@ -1,9 +1,13 @@
 package net.tfminecraft.research.util;
 
 import net.tfminecraft.research.Cache;
-import net.tfminecraft.research.Messages;
 import net.tfminecraft.research.Research;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.tfminecraft.research.ResearchTestState;
+import net.tfminecraft.research.Texts;
+import net.tfminecraft.tlibs.feedback.Arg;
+import net.tfminecraft.tlibs.feedback.Message;
 import net.tfminecraft.tlibs.character.CharacterIdentity;
 import net.tfminecraft.tlibs.character.CharacterRef;
 import net.tfminecraft.tlibs.character.CharacterSession;
@@ -75,7 +79,6 @@ class ResearchEffectsTest {
         when(entity.isValid()).thenReturn(true);
         when(entity.getLocation()).thenAnswer(call -> block.clone().add(0.5, 1.0, 0.5));
         when(world.dropItem(any(Location.class), any(ItemStack.class))).thenReturn(entity);
-        Messages.put("result.entity_name", "{amount} x {item}");
         Cache.resultSpawnBurstParticles = true;
         Cache.resultSpawnKickHorizontalMin = 0.05;
         Cache.resultSpawnKickHorizontalMax = 0.15;
@@ -90,6 +93,21 @@ class ResearchEffectsTest {
         server.getScheduler().cancelTasks(Research.plugin);
         globals.close();
         MockBukkit.unmock();
+    }
+
+    private static String plain(Component text) {
+        return PlainTextComponentSerializer.plainText().serialize(text);
+    }
+
+    @Test
+    void aBlankNameTextLeavesTheItemsOwnName() {
+        try (MockedStatic<Texts> texts = mockStatic(Texts.class)) {
+            Message blank = mock(Message.class);
+            when(blank.isEmpty()).thenReturn(true);
+            texts.when(() -> Texts.get(eq("result.entity_name"), any(Arg[].class))).thenReturn(blank);
+            assertTrue(ResultSpawnEffects.spawnAtStation(block, new ItemStack(Material.DIAMOND)));
+        }
+        verify(entity).customName(null);
     }
 
     @Test
@@ -159,7 +177,7 @@ class ResearchEffectsTest {
         assertEquals(3, reward.getAmount());
         assertEquals(new Location(world, 1, 64, 2), block);
         verify(entity).setPickupDelay(0);
-        verify(entity).setCustomName("3 x Diamond");
+        verify(entity).customName(argThat(name -> plain(name).equals("3x Diamond")));
         verify(entity).setCustomNameVisible(true);
         ArgumentCaptor<Vector> velocity = ArgumentCaptor.forClass(Vector.class);
         verify(entity).setVelocity(velocity.capture());
@@ -179,7 +197,7 @@ class ResearchEffectsTest {
         meta.setDisplayName("Research notes");
         reward.setItemMeta(meta);
         assertTrue(ResultSpawnEffects.spawnAtStation(block, reward));
-        verify(entity).setCustomName("1 x Research notes");
+        verify(entity).customName(argThat(name -> plain(name).equals("1x Research notes")));
         verify(world, never()).spawnParticle(any(Particle.class), any(Location.class), anyInt(),
                 anyDouble(), anyDouble(), anyDouble(), anyDouble());
     }

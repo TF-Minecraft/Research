@@ -2,7 +2,6 @@ package net.tfminecraft.research.manager;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +17,7 @@ import org.bukkit.scheduler.BukkitRunnable;
 
 import net.tfminecraft.research.GuiCache;
 import net.tfminecraft.research.Research;
+import net.tfminecraft.research.Texts;
 import net.tfminecraft.research.loader.AspectLoader;
 import net.tfminecraft.research.loader.OutputLoader;
 import net.tfminecraft.research.model.ActiveProject;
@@ -37,23 +37,12 @@ import net.tfminecraft.research.util.GuiText.AspectNameStyle;
 import net.tfminecraft.research.util.ItemRef;
 import net.tfminecraft.tlibs.character.CharacterSession;
 import net.tfminecraft.tlibs.character.Characters;
+import net.tfminecraft.tlibs.feedback.Arg;
 
 public final class InventoryManager {
 
     public static final int CONFIRM_SCRAP_YES = 3;
     public static final int CONFIRM_SCRAP_NO = 5;
-
-    public static String mainInventoryTitle() {
-        String hex = GuiCache.color("inventory_title", GuiCache.color("label_body", "#d4c9ae"));
-        return GuiText.format(hex + (GuiCache.inventoryTitleLabel != null
-                ? GuiCache.inventoryTitleLabel : "Research Station"));
-    }
-
-    public static String scrapConfirmTitle() {
-        String hex = GuiCache.color("inventory_title", GuiCache.color("label_body", "#d4c9ae"));
-        return GuiText.format(hex + (GuiCache.scrapConfirmTitleLabel != null
-                ? GuiCache.scrapConfirmTitleLabel : "Confirm Scrap"));
-    }
 
     private static final Set<Integer> UNFILLED_SLOTS = new HashSet<>(Arrays.asList(
             GridLayout.SLOT_PRIMARY_PREVIEW,
@@ -73,7 +62,7 @@ public final class InventoryManager {
             return;
         }
         StationMenuHolder holder = new StationMenuHolder(station.getLocation(), session);
-        Inventory inventory = Research.plugin.getServer().createInventory(holder, 54, mainInventoryTitle());
+        Inventory inventory = Research.plugin.getServer().createInventory(holder, 54, Texts.title("menu.station_title"));
         holder.setInventory(inventory);
         populateMain(player, station, inventory);
         player.openInventory(inventory);
@@ -169,7 +158,7 @@ public final class InventoryManager {
 
     private void renderProgressRow(Inventory inventory, int rowIndex, int currentPoints, int requiredPoints,
             String displayName, boolean unknown) {
-        List<String> pointsLore = List.of(pointsProgressLine(currentPoints, requiredPoints));
+        List<String> pointsLore = pointsProgressLore(currentPoints, requiredPoints);
         List<Integer> progressSlots = GridLayout.getAspectProgressSlots(rowIndex);
         for (int pane = 0; pane < progressSlots.size(); pane++) {
             int slot = progressSlots.get(pane);
@@ -189,11 +178,8 @@ public final class InventoryManager {
         }
     }
 
-    private static String pointsProgressLine(int current, int required) {
-        Map<String, String> placeholders = new HashMap<>();
-        placeholders.put("current", String.valueOf(current));
-        placeholders.put("required", String.valueOf(required));
-        return GuiText.guiMessage("aspect.points_progress", placeholders);
+    private static List<String> pointsProgressLore(int current, int required) {
+        return Texts.lore("aspect.points_progress", Arg.text("current", current), Arg.text("required", required));
     }
 
     private void renderRejectedProgressRow(Inventory inventory, int rowIndex) {
@@ -213,7 +199,7 @@ public final class InventoryManager {
     }
 
     private AspectRowLabel undiscoveredRowLabel() {
-        return new AspectRowLabel(GuiText.undiscoveredAspectName(), GuiText.undiscoveredAspectLore());
+        return new AspectRowLabel(Texts.item("aspect.undiscovered"), Texts.lore("aspect.undiscovered_lore"));
     }
 
     private AspectRowLabel buildAspectRowLabel(AspectDef aspect, String aspectId, AspectState state) {
@@ -259,8 +245,7 @@ public final class InventoryManager {
                     return;
                 }
                 Inventory openTop = player.getOpenInventory().getTopInventory();
-                if (!openTop.equals(inventory)
-                        || !player.getOpenInventory().getTitle().equals(mainInventoryTitle())) {
+                if (!openTop.equals(inventory)) {
                     cancel();
                     return;
                 }
@@ -375,11 +360,11 @@ public final class InventoryManager {
         if (session == null) {
             return;
         }
-        StationMenuHolder holder = new StationMenuHolder(station.getLocation(), session);
-        Inventory inventory = Research.plugin.getServer().createInventory(holder, 9, scrapConfirmTitle());
+        StationMenuHolder holder = new StationMenuHolder(station.getLocation(), session, true);
+        Inventory inventory = Research.plugin.getServer().createInventory(holder, 9, Texts.title("menu.scrap_title"));
         holder.setInventory(inventory);
-        inventory.setItem(CONFIRM_SCRAP_YES, buildButton(GuiCache.confirmButton, GuiText.label(GuiCache.scrapConfirmYesLabel)));
-        inventory.setItem(CONFIRM_SCRAP_NO, buildButton(GuiCache.cancelButton, GuiText.label(GuiCache.scrapConfirmNoLabel)));
+        inventory.setItem(CONFIRM_SCRAP_YES, buildButton(GuiCache.confirmButton, Texts.item("menu.confirm_scrap")));
+        inventory.setItem(CONFIRM_SCRAP_NO, buildButton(GuiCache.cancelButton, Texts.button("cancel")));
         player.openInventory(inventory);
     }
 
@@ -484,8 +469,8 @@ public final class InventoryManager {
         }
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            meta.setDisplayName(GuiText.undiscoveredAspectName());
-            meta.setLore(new ArrayList<>(GuiText.undiscoveredAspectLore()));
+            meta.setDisplayName(Texts.item("aspect.undiscovered"));
+            meta.setLore(Texts.lore("aspect.undiscovered_lore"));
             item.setItemMeta(meta);
         }
         return item;
@@ -509,17 +494,15 @@ public final class InventoryManager {
             List<String> lore = new ArrayList<>(GuiText.formatLoreLines(aspect.getLore()));
             if (state == AspectState.CONFIRMED) {
                 meta.setDisplayName(GuiText.aspectName(AspectNameStyle.CONFIRMED, aspect.getName()));
-                lore.add(GuiText.guiMessage("aspect.status_confirmed", Map.of()));
+                lore.addAll(Texts.lore("aspect.status_confirmed"));
             } else if (state == AspectState.REJECTED) {
                 meta.setDisplayName(GuiText.aspectName(AspectNameStyle.PLAIN, aspect.getName()));
-                lore.add(GuiText.guiMessage("aspect.status_rejected", Map.of()));
+                lore.addAll(Texts.lore("aspect.status_rejected"));
             } else {
                 meta.setDisplayName(GuiText.aspectName(AspectNameStyle.PLAIN, aspect.getName()));
-                lore.add(GuiText.guiMessage("aspect.status_testing", Map.of()));
+                lore.addAll(Texts.lore("aspect.status_testing"));
             }
-            Map<String, String> placeholders = new HashMap<>();
-            placeholders.put("points", String.valueOf(grantPoints));
-            lore.add(GuiText.guiMessage("experiment.preview_points", placeholders));
+            lore.addAll(Texts.lore("experiment.preview_points", Arg.text("points", grantPoints)));
             meta.setLore(lore);
             item.setItemMeta(meta);
         }
@@ -534,9 +517,8 @@ public final class InventoryManager {
         }
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            Map<String, String> placeholders = new HashMap<>();
-            placeholders.put("amount", String.valueOf(playerManager.getMentalPoints(player)));
-            meta.setDisplayName(GuiText.guiMessage("mental_points.display", placeholders));
+            meta.setDisplayName(Texts.item("mental_points.display",
+                    Arg.text("amount", playerManager.getMentalPoints(player))));
             item.setItemMeta(meta);
         }
         return item;
@@ -549,8 +531,8 @@ public final class InventoryManager {
         }
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            meta.setDisplayName(GuiText.label(GuiCache.scrapButtonLabel));
-            meta.setLore(List.of(GuiText.guiMessage("station.scrap_warning", Map.of())));
+            meta.setDisplayName(Texts.item("menu.scrap"));
+            meta.setLore(Texts.lore("station.scrap_warning"));
             item.setItemMeta(meta);
         }
         return item;
@@ -564,9 +546,9 @@ public final class InventoryManager {
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
             if (project.isCompleted()) {
-                meta.setDisplayName(GuiText.label(GuiCache.experimentCompletedLabel));
+                meta.setDisplayName(Texts.item("menu.completed"));
             } else {
-                meta.setDisplayName(GuiText.label(GuiCache.confirmExperimentLabel));
+                meta.setDisplayName(Texts.item("menu.confirm_experiment"));
             }
             item.setItemMeta(meta);
         }

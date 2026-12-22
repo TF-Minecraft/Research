@@ -67,33 +67,26 @@ class ResearchLoadersTest {
     void globalLoadersReadBundledConfigsAndReportMalformedOrMissingFiles() throws Exception {
         ConfigLoader config = new ConfigLoader();
         GuiLoader gui = new GuiLoader();
-        MessagesLoader messages = new MessagesLoader();
-        for (String resource : List.of("config.yml", "gui.yml", "messages.yml")) {
+        for (String resource : List.of("config.yml", "gui.yml")) {
             try (var stream = getClass().getResourceAsStream("/" + resource)) {
                 Files.copy(stream, directory.resolve(resource));
             }
         }
         config.load(directory.resolve("config.yml").toFile());
         gui.load(directory.resolve("gui.yml").toFile());
-        messages.load(directory.resolve("messages.yml").toFile());
         assertEquals(Material.LECTERN, Cache.stationBlock);
         assertFalse(GuiCache.confirmButton.isBlank());
-        assertFalse(Messages.get("station.completed").isBlank());
         File empty = yaml("empty.yml", "{}");
         assertTrue(config.loadSafe(empty));
         assertTrue(gui.loadSafe(empty));
-        assertTrue(messages.loadSafe(empty));
         File broken = yaml("broken.yml", "bad: [unterminated");
         config.load(broken);
         gui.load(broken);
-        messages.load(broken);
         File missing = directory.resolve("missing.yml").toFile();
         assertFalse(config.loadSafe(missing));
         assertFalse(gui.loadSafe(missing));
-        assertFalse(messages.loadSafe(missing));
         verify(logger).severe("[Research] config.yml load failed.");
         verify(logger).severe("[Research] gui.yml load failed.");
-        verify(logger).severe("[Research] messages.yml load failed.");
     }
 
     @Test
@@ -136,20 +129,17 @@ class ResearchLoadersTest {
     }
 
     @Test
-    void guiColorsLabelsAndMessagesSupportNestedValues() throws Exception {
+    void guiLoaderReadsIconsAndPointsLeftoverLabelsAndColoursToTheMessagesFile() throws Exception {
         GuiLoader gui = new GuiLoader();
-        assertTrue(gui.loadSafe(yaml("gui-test.yml", """
-                items: {confirm_button: v.paper, filler: v.gray_stained_glass_pane}
-                labels: {inventory_title: Lab, undiscovered_aspect_lore: [one, two]}
-                colors: {accent: '&a', blank: ''}
-                """)));
-        assertEquals("v.paper", GuiCache.confirmButton);
-        assertEquals("Lab", GuiCache.inventoryTitleLabel);
-        assertEquals(List.of("one", "two"), GuiCache.undiscoveredAspectLore);
-        gui.load(yaml("gui-no-lore.yml", "labels: {undiscovered_aspect_lore: invalid}"));
-        assertTrue(GuiCache.undiscoveredAspectLore.isEmpty());
-        new MessagesLoader().load(yaml("messages-test.yml", "prefix: '&aLab: '\nouter:\n  inner: 'Hello {who}'\n"));
-        assertTrue(Messages.format("outer.inner", Map.of("who", "Player")).contains("Hello Player"));
+        assertTrue(gui.loadSafe(yaml("gui-icons.yml", "items: {confirm_button: v.stone}")));
+        assertEquals("v.stone", GuiCache.confirmButton);
+        verify(Research.plugin.getLogger(), never()).info(anyString());
+        for (String leftover : List.of("labels: {inventory_title: Lab}", "colors: {accent: '&a'}")) {
+            clearInvocations(Research.plugin.getLogger());
+            assertTrue(gui.loadSafe(yaml("gui-test.yml", "items: {confirm_button: v.paper}\n" + leftover)));
+            assertEquals("v.paper", GuiCache.confirmButton);
+            verify(Research.plugin.getLogger()).info(contains("messages.yml"));
+        }
     }
 
     @Test
